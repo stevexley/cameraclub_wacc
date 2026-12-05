@@ -1,0 +1,41 @@
+
+{% if messages %}
+<div class="container messages-container mt-3">
+    {% for message in messages %}
+        <div class="alert alert-dismissible fade show shadow-sm
+            {% if message.level_tag == 'success' %}alert-success
+            {% elif message.level_tag == 'error' %}alert-danger
+            {% elif message.level_tag == 'warning' %}alert-warning
+            {% elif message.level_tag == 'info' %}alert-info
+            {% else %}alert-secondary{% endif %}"
+            role="alert"
+            data-message-level="{{ message.level_tag }}">
+
+            <div class="d-flex align-items-center">
+                <span class="message-icon me-3" aria-hidden="true">
+                    {% if message.level_tag == 'success' %}
+                        <i class="bi bi-check-circle-fill"></i>
+                    {% elif message.level_tag == 'error' %}
+                        <i class="bi bi-x-circle-fill"></i>
+                    {% elif message.level_tag == 'warning' %}
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                    {% elif message.level_tag == 'info' %}
+                        <i class="bi bi-info-circle-fill"></i>
+                    {% else %}
+                        <i class="bi bi-chat-left-text-fill"></i>
+                    {% endif %}
+                </span>
+
+                <div class="flex-grow-1">
+                    {{ message }}
+                </div>
+
+                <button type="button" class="btn ms-3 p-0"
+                    data-bs-dismiss="alert" aria-label="Close">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% endif %}

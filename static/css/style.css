@@ -1,16 +1,32 @@
 @import "bootstrap.min.css";
 
-#black-bg {
-    background-color: black !important;
+.messages-container {
+    position: fixed;
+    top: 80px; /* Adjust to suit your navbar */
+    right: 20px;
+    width: min(450px, calc(100vw - 40px));
+    z-index: 1090;
+    pointer-events: none;
 }
 
-#message-container {
-    position: fixed;
-    top: 50px;
-    left: 0;
-    right: 0;
-    z-index: 1000; /* Adjust the z-index to ensure it's on top of other content */
-    padding: 20px;
+.messages-container .alert {
+    pointer-events: auto;
+    border: none;
+    border-left: 5px solid currentColor;
+    border-radius: 0.5rem;
+    padding: 1rem 1.25rem;
+    margin-bottom: 0.75rem;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+
+.message-icon {
+    font-size: 1.3rem;
+    min-width: 1.5rem;
+    text-align: center;
+}
+
+#black-bg {
+    background-color: black !important;
 }
 
 .image-container {

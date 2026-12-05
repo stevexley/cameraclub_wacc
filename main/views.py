@@ -493,7 +493,7 @@ def setup_competition_night(request, event_id):
                         subject=Subject.objects.get(subject="Open Colour"),
                         open_for_entries=timezone.now(),
                         entries_close=event.starts - timedelta(days = 8),
-                        open_for_judging=event.starts - timedelta(days = 7),
+                        open_for_judging=event.starts - timedelta(days = 6),
                         judging_closes=event.ends - timedelta(days = 1),
                         type=opencolourdigital,
                         event=event
@@ -519,7 +519,7 @@ def setup_competition_night(request, event_id):
                         subject=Subject.objects.get(subject="Open Mono"),
                         open_for_entries=timezone.now(),
                         entries_close=event.starts - timedelta(days = 8),
-                        open_for_judging=event.starts - timedelta(days = 7),
+                        open_for_judging=event.starts - timedelta(days = 6),
                         judging_closes=event.ends - timedelta(days = 1),
                         type=openmonodigital,
                         event=event
@@ -545,7 +545,7 @@ def setup_competition_night(request, event_id):
                     subject=set_subject[0],
                     open_for_entries=timezone.now(),
                     entries_close=event.starts - timedelta(days = 8),
-                    open_for_judging=event.starts - timedelta(days = 7),
+                    open_for_judging=event.starts - timedelta(days = 6),
                     judging_closes=event.ends - timedelta(days = 1),
                     type=setdigital,
                     event=event
@@ -715,7 +715,7 @@ class MemberVotingView(LoginRequiredMixin, View):
                                 )   
                         check = None
             messages.success(request, "Votes lodged")
-            return redirect('events_now', year=timezone.now().year )
+            return redirect('event', pk=competition.event.id )
         except (Competition.DoesNotExist, VoteOption.DoesNotExist):
             return redirect('events_now', year=timezone.now().year )
 
