@@ -1020,9 +1020,23 @@ class CompNightView(PermissionRequiredMixin, ListView):
     model = Competition
     context_object_name = 'competitions'
     template_name = 'main/compnight.html'
-    queryset = Competition.objects.filter(event__starts__month = timezone.now().month,
-                                          event__starts__year = timezone.now().year,
-                                          event__name__icontains = "Competition" )
+
+    today = timezone.localdate()
+
+    event = Event.objects.filter(
+        starts__date=today,
+        competition__isnull=False,
+    ).order_by('starts').first()
+
+    if not event:
+        event = Event.objects.filter(
+            starts__date__gt=today,
+            competition__isnull=False,
+        ).order_by('starts').first()
+
+    queryset = Competition.objects.filter(
+        event=event
+    ).order_by('type__type') if event else Competition.objects.none()
 
 class CompNightImagesView(PermissionRequiredMixin, DetailView):
     '''Slideshow of images in competition'''
@@ -1066,49 +1080,6 @@ class UploadPhotoView(LoginRequiredMixin, UpdateView):
     
     def get_success_url(self):
         return reverse('profile', kwargs={'pk': self.object.author.id })
-
-# class AddImagesToCompetitionView(FormMixin, ListView):
-#     model = Image
-#     template_name = 'main/add_images_to_comp.html'
-#     context_object_name = 'images'
-#     form_class = ImageForm
-
-#     def get_form_kwargs(self):
-#         kwargs = super().get_form_kwargs()
-#         kwargs['pk'] = self.kwargs.get('pk')
-#         kwargs['source_view'] = 'add_images'  # Indicate the source view
-#         kwargs['gallery'] = False
-#         return kwargs
-    
-#     def get_queryset(self):
-#         competition = get_object_or_404(Competition, pk=self.kwargs.get('pk'))
-#         # order by id so that numbered list matches order of entry
-#         # this is for print list and stickers on comp night 
-#         return competition.images.all().order_by('id')
-
-#     def get_context_data(self, **kwargs):
-#         context = super().get_context_data(**kwargs)
-#         context['competition'] = get_object_or_404(Competition, pk=self.kwargs.get('pk'))
-#         context['form'] = self.get_form()
-#         return context
-
-#     def post(self, request, *args, **kwargs):
-#         self.object_list = self.get_queryset()
-#         form = self.get_form()
-#         if form.is_valid():
-#             return self.form_valid(form)
-#         else:
-#             return self.form_invalid(form)
-
-#     def form_valid(self, form):
-#         competition = get_object_or_404(Competition, pk=self.kwargs.get('pk'))
-#         image = form.save(commit=False)
-#         image.save()
-#         competition.images.add(image)
-#         return super().form_valid(form)
-
-#     def get_success_url(self):
-#         return reverse('competition_add_images', kwargs={'pk': self.kwargs.get('pk')})
 
 @login_required
 def image_search(request):
