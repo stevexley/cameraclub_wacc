@@ -355,8 +355,16 @@ class EventDetailView(DetailView):
                 )
                 .order_by('-total_points', 'title')
             )
-            if comp.member_awards and comp.judge_awards:
-                countcomps += 1
+            for awrdr in comp.type.awarders.all():
+                if awrdr.judge==1 and awrdr.members==1:
+                    if comp.judge_awards and comp.member_awards:
+                        countcomps += 1
+                elif awrdr.judge==1 and awrdr.members==0:
+                    if comp.judge_awards:
+                        countcomps += 1
+                elif awrdr.judge==0 and awrdr.members==1:
+                    if comp.comp.member_awards:
+                        countcomps += 1
 
         context['all_awarded'] = False
         print(str(len(context['comps'])))
