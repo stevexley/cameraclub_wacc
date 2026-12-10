@@ -314,7 +314,7 @@ class EventDetailView(DetailView):
         # --------------------------
         
         for comp in context['comps']:
-            comp.judge_awards = Award.objects.filter(
+            comp.judges_awards = Award.objects.filter(
                 competition=comp,
                 type__awarded_by__judge=True
             ).order_by('-type__points')
@@ -363,16 +363,19 @@ class EventDetailView(DetailView):
                 .distinct()
                 .order_by('-total_points', 'title')
             )
-            for awrdr in comp.type.awarders.all():
-                if awrdr.judge==1 and awrdr.members==1:
-                    if comp.judge_awards and comp.member_awards:
-                        countcomps += 1
-                elif awrdr.judge==1 and awrdr.members==0:
-                    if comp.judge_awards:
-                        countcomps += 1
-                elif awrdr.judge==0 and awrdr.members==1:
-                    if comp.member_awards:
-                        countcomps += 1
+            
+            if comp.judge_awards and comp.members_vote:
+                print("judge and members")
+                if comp.judges_awards and comp.member_awards:
+                    countcomps += 1
+            elif comp.judge_awards and not comp.members_vote:
+                print(str(comp) + " judge only")
+                if comp.judge_awards:
+                    countcomps += 1
+            elif not comp.judge_awards and comp.members_vote:
+                print(str(comp) + " members only")
+                if comp.member_awards:
+                    countcomps += 1
 
         context['all_awarded'] = False
         print(str(len(context['comps'])))
