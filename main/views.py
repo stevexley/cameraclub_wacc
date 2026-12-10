@@ -353,6 +353,14 @@ class EventDetailView(DetailView):
                         0  # treat NULL as 0
                     )
                 )
+                .prefetch_related(
+                    Prefetch(
+                        'award_set',
+                        queryset=Award.objects.filter(competition=comp).select_related('type'),
+                        to_attr='comp_awards'
+                    )
+                )
+                .distinct()
                 .order_by('-total_points', 'title')
             )
             for awrdr in comp.type.awarders.all():
@@ -363,7 +371,7 @@ class EventDetailView(DetailView):
                     if comp.judge_awards:
                         countcomps += 1
                 elif awrdr.judge==0 and awrdr.members==1:
-                    if comp.comp.member_awards:
+                    if comp.member_awards:
                         countcomps += 1
 
         context['all_awarded'] = False

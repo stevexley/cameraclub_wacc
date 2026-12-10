@@ -7,16 +7,18 @@
   <div class="overlay">
     <div>{{ image.title }}</div>
     <div>by {{ image.author }}</div>
-    {% for award in image.award_set.all %}
-    <div>{{ award.type.name }} {{ award.type.awarded_by.awarded_by }}</div>
-    {% if forloop.last %}
-      {% if 'Open' in award.competition.type.type %}
-        <div>in {{ award.competition.type }}</div>
-      {% else %}
-        <div>in {{ award.competition.type }} - {{ award.competition.subject }}</div>
-      {% endif %}
-    {% endif %}
-    {% endfor %}
+    {% with awards=image.comp_awards|default:image.award_set.all %}
+      {% for award in awards %}
+        <div>{{ award.type.name }} {{ award.type.awarded_by.awarded_by }}</div>
+        {% if forloop.last and not competition %}
+          {% if 'Open' in award.competition.type.type or 'End of Year' in award.competition.type.type %}
+            <div>in {{ award.competition.type }}</div>
+          {% else %}
+            <div>in {{ award.competition.type }} - {{ award.competition.subject }}</div>
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+    {% endwith %}
   </div>
   <!-- Link to trigger the modal -->
   {% if image.photo %}
