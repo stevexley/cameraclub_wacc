@@ -889,13 +889,22 @@ def print_vote_tally_view(request, competition_id):
 
 def count_votes(competition):
 
+    # Only count the votes if the competition type has member voting
+    n = 0
+    for awrdrs in competition.type.awarders.all():
+        if awrdrs.members:
+            n += 1
+
+    if n == 0:
+        return
+
     # Get all the images for the given competition
     images = competition.images.all()
 
     # Calculate total points for each image in the competition
     image_points = {}
     for image in images:
-        total_points = image.vote_set.aggregate(total_points=Sum('vote__points'))['total_points'] or 0
+        total_points = image.vote_set.filter(competition = competition).aggregate(total_points=Sum('vote__points'))['total_points'] or 0
         three_point_count = image.vote_set.filter(vote__points=3).count() or 0
         image_points[image] = (total_points, three_point_count)
     
@@ -1234,29 +1243,30 @@ class JudgeAwardUpdateView(PermissionRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
-        images = competition.images.all().order_by('id')
-        formset_data = []
-        for image in images:
-            award = Award.objects.filter(image=image, 
-                                         competition=competition,
-                                         type__awarded_by__judge = True).first()
-            initial = {
-                'title': image.title,
-                'author': f"{image.author.firstname} {image.author.surname}",
-                'image_id': image.id,
-                'competition_id': competition_id,
-                'award_type': award.type if award else None
-            }
-            formset_data.append(initial)
-        formset = JudgeAwardFormSet(initial=formset_data)
+        if 'formset' not in context:
+            images = competition.images.all().order_by('id')
+            formset_data = []
+            for image in images:
+                award = Award.objects.filter(image=image, 
+                                            competition=competition,
+                                            type__awarded_by__judge = True).first()
+                initial = {
+                    'title': image.title,
+                    'author': f"{image.author.firstname} {image.author.surname}",
+                    'image_id': image.id,
+                    'competition_id': competition_id,
+                    'award_type': award.type if award else None
+                }
+                formset_data.append(initial)
+            formset = JudgeAwardFormSet(initial=formset_data)
+            context['formset'] = formset
         context['competition'] = competition
-        context['formset'] = formset
         return context
 
     def post(self, request, *args, **kwargs):
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
-        formset = JudgeAwardFormSet(request.POST)
+        formset = JudgeAwardFormSet(request.POST, form_kwargs={'empty_permitted': False})
         if formset.is_valid():
             for form in formset:
                 image_id = form.cleaned_data['image_id']
@@ -1317,29 +1327,30 @@ class MemberAwardUpdateView(PermissionRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
-        images = competition.images.all().order_by('id')
-        formset_data = []
-        for image in images:
-            award = Award.objects.filter(image=image, 
-                                         competition=competition,
-                                         type__awarded_by__members = True).first()
-            initial = {
-                'title': image.title,
-                'author': f"{image.author.firstname} {image.author.surname}",
-                'image_id': image.id,
-                'competition_id': competition_id,
-                'award_type': award.type if award else None
-            }
-            formset_data.append(initial)
-        formset = MemberAwardFormSet(initial=formset_data)
+        if 'formset' not in context:
+            images = competition.images.all().order_by('id')
+            formset_data = []
+            for image in images:
+                award = Award.objects.filter(image=image, 
+                                            competition=competition,
+                                            type__awarded_by__members = True).first()
+                initial = {
+                    'title': image.title,
+                    'author': f"{image.author.firstname} {image.author.surname}",
+                    'image_id': image.id,
+                    'competition_id': competition_id,
+                    'award_type': award.type if award else None
+                }
+                formset_data.append(initial)
+            formset = MemberAwardFormSet(initial=formset_data)
+            context['formset'] = formset
         context['competition'] = competition
-        context['formset'] = formset
         return context
 
     def post(self, request, *args, **kwargs):
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
-        formset = MemberAwardFormSet(request.POST)
+        formset = MemberAwardFormSet(request.POST, form_kwargs={'empty_permitted': False})
         if formset.is_valid():
             for form in formset:
                 image_id = form.cleaned_data['image_id']
