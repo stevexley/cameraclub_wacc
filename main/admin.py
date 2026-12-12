@@ -177,6 +177,7 @@ class AwardAdmin(admin.ModelAdmin):
 @admin.register(Gallery)
 class GalleryAdmin(admin.ModelAdmin):
     date_hierarchy = 'event__starts'
+    raw_id_fields = ['images']
     list_display = [ "__str__", "event", "public_after_local", "member_upload_from_local", "member_upload_until_local"]
 
     def public_after_local(self, obj):  
