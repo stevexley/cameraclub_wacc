@@ -26,12 +26,22 @@ import calendar
 from collections import defaultdict
 
 class ProfileView(LoginRequiredMixin, DetailView):
+    """Displays a member profile and competition entries grouped by year."""
+
     login_url = "accounts/login/"
     redirect_field_name = "redirect_to"
     model = Member
     template_name = 'main/member_profile.html'
     
     def get_context_data(self, **kwargs):
+        """Builds template context with the member's competition entries by year.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary including yearly entry groupings.
+        """
         context = super().get_context_data(**kwargs)
         person = context['member'].person
         
@@ -56,23 +66,34 @@ class ProfileView(LoginRequiredMixin, DetailView):
     
     
 class MemberListView(PermissionRequiredMixin, ListView):
+    """Displays club members and committee members for authorized users."""
+
     model = Member
     permission_required = "main.change_member"
     template_name = 'main/membership_list.html'
     context_object_name = 'members'
     
     def get_context_data(self, **kwargs):
+        """Adds ordered committee users to the template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary including the committee queryset.
+        """
         context = super().get_context_data(**kwargs)
         context['committee'] = User.objects.filter(groups__name='Committee').order_by('person__position__order')     
         return context
     
 
 class MainGalleryView(ListView):
-    '''This is the main display of images on the front page
-    It displays upto 200 most recent images with an award with
-    display_award = True.  Some awards have display_award = False 
-    this allows for Entrance awards that give points but aren't 
-    given by members' votes or judge's choices.'''
+    """Displays up to 200 recent awarded images on the front page.
+
+    Includes images with ``display_award=True`` from completed events,
+    excluding competitions where ``display_awarded`` is disabled.
+    """
+
     model = Image
     template_name = 'main/maingallery.html'
     context_object_name = 'images'
@@ -80,6 +101,11 @@ class MainGalleryView(ListView):
     #annotate needed to prevent image duplicates
     #exclude image objects with no image file
     def get_queryset(self):
+        """Returns up to 200 recent awarded images from completed events.
+
+        Returns:
+            QuerySet[Image]: Filtered and ordered queryset of awarded images.
+        """
         latest_judging = Award.objects.filter(
         image=OuterRef('pk'),
         competition__isnull=False
@@ -99,6 +125,14 @@ class MainGalleryView(ListView):
     
     # context object to allow showing of print voting button
     def get_context_data(self, **kwargs):
+        """Adds active print voting availability flag to the template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary including ``print_voting``.
+        """
         context = super().get_context_data(**kwargs)
         context['print_voting'] = False
         now = timezone.now()
@@ -114,13 +148,19 @@ class MainGalleryView(ListView):
         return context
 
 class AboutUsView(View):
-    '''This view just selects the Blub object that contains
-    the HTML of the About Us page.  This allows for easy 
-    editing of the page from the admin pages without having
-    to touch the code.'''
+    """Renders the About Us page from a configurable ``Blurb`` record."""
+
     template_name = 'main/about_us.html'
     
     def get(self, request):
+        """Renders the About Us blurb or an error page if missing.
+
+        Args:
+            request: The incoming HTTP request.
+
+        Returns:
+            HttpResponse: Rendered About Us or error template response.
+        """
         blurb = Blurb.objects.filter(name="About Us").first()
         if blurb:
             return render(request, self.template_name, {'object': blurb})
@@ -129,7 +169,8 @@ class AboutUsView(View):
             return render(request, 'main/error.html')
  
 class NewslettersView(YearArchiveView):
-    '''This page shows the club newsletters by year'''
+    """Displays club newsletters archived by year."""
+
     model = Newsletter
     date_field = 'issue_date'
     make_object_list = True
@@ -137,8 +178,11 @@ class NewslettersView(YearArchiveView):
     template_name = 'main/news.html'
     
     def get_year(self):
-        """Return the year for which this view should display data.
-        year can be set in the url, if not set it defaults to this year"""
+        """Returns the target year from the view attribute, URL kwargs, or current year.
+
+        Returns:
+            int: Year for which newsletters should be displayed.
+        """
         year = self.year
         if year is None:
             try:
@@ -148,6 +192,11 @@ class NewslettersView(YearArchiveView):
         return year
     
     def get_queryset(self):
+        """Returns newsletters for the active year, falling back to the prior year.
+
+        Returns:
+            QuerySet[Newsletter]: Newsletters ordered by issue date.
+        """
         year = self.get_year()
         news = Newsletter.objects.filter(issue_date__year=year).order_by('issue_date')
         if news:
@@ -158,6 +207,14 @@ class NewslettersView(YearArchiveView):
             return news
     
     def get_context_data(self, **kwargs):
+        """Adds previous and next available newsletter years to the context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary with navigation year bounds.
+        """
         context = super().get_context_data(**kwargs)
         year = self.get_year()
         context['next_year'] = None
@@ -169,8 +226,8 @@ class NewslettersView(YearArchiveView):
         return context
 
 class EventsView(YearArchiveView):
-    '''This page lists all open events with the competitions
-    and galleries in them by year.'''
+    """Lists events, competitions, and galleries grouped by year and month."""
+
     model = Event
     date_field = 'starts'
     make_object_list = True
@@ -179,8 +236,11 @@ class EventsView(YearArchiveView):
     template_name = 'main/new_events.html'
     
     def get_year(self):
-        """Return the year for which this view should display data.
-        year can be set in the url, if not set it defaults to this year"""
+        """Returns the target year from the view attribute, URL kwargs, or current year.
+
+        Returns:
+            int: Year for which events should be displayed.
+        """
         year = self.year
         if year is None:
             try:
@@ -190,10 +250,23 @@ class EventsView(YearArchiveView):
         return year
     
     def get_queryset(self):
+        """Returns events starting in the selected year with related items prefetched.
+
+        Returns:
+            QuerySet[Event]: Events for the target year.
+        """
         year = self.get_year()
         return Event.objects.filter(starts__year=year).prefetch_related('competition_set', 'gallery_set')
     
     def get_context_data(self, **kwargs):
+        """Groups events by month, populates fallback images, and adds status flags.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary with monthly events and voting state.
+        """
         context = super().get_context_data(**kwargs)
         year = self.get_year()
         context['next_year'] = None
@@ -231,8 +304,12 @@ class EventsView(YearArchiveView):
 
 @permission_required("main.change_event")
 def generate_pdf_thumbnail(pdf_path, thumbnail_path):
-    '''Convert the first page of the PDF to a PNG image using pdftoppm
-    Need to add a trigger when pdf is uploaded to perform this function'''
+    """Converts the first page of a PDF into a PNG thumbnail image.
+
+    Args:
+        pdf_path: Path to the source PDF file.
+        thumbnail_path: Output path for the generated PNG image.
+    """
     cmd = [
         "pdf2image",
         "-png",         # Output format (you can choose PNG or JPEG)
@@ -251,10 +328,20 @@ def generate_pdf_thumbnail(pdf_path, thumbnail_path):
 
 
 class EventDetailView(DetailView):
+    """Displays details, galleries, entries, and awards for a single event."""
+
     model = Event
     template_name = 'main/new_event_detail.html'
 
     def get_context_data(self, **kwargs):
+        """Assembles competitions, awards, gallery images, and user entry data.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary for rendering event details.
+        """
         context = super().get_context_data(**kwargs)
 
         event = context['object']
@@ -413,6 +500,16 @@ class EventDetailView(DetailView):
         return context
 
 def remove_entry(request, comp_id, img_id):
+    """Removes an image entry from a competition and redirects to its event.
+
+    Args:
+        request: The incoming HTTP request.
+        comp_id: Primary key of the competition.
+        img_id: Primary key of the image to remove.
+
+    Returns:
+        HttpResponseRedirect: Redirect to the associated event detail page.
+    """
     comp = Competition.objects.get(id=comp_id)
     image = Image.objects.get(id=img_id)
     comp.images.remove(image)
@@ -420,8 +517,8 @@ def remove_entry(request, comp_id, img_id):
     return redirect(url)
 
 class UploadEventFileView(PermissionRequiredMixin, SuccessMessageMixin, UpdateView):
-    """This is the view for uploading a file to an event.
-    """
+    """Updates an event by attaching an existing or newly uploaded image."""
+
     permission_required = "main.change_event"
     model = Event  
     form_class = EventUploadForm
@@ -430,6 +527,14 @@ class UploadEventFileView(PermissionRequiredMixin, SuccessMessageMixin, UpdateVi
     success_message = "Event Updated"
 
     def form_valid(self, form):
+        """Attaches an existing or newly uploaded image to the event before saving.
+
+        Args:
+            form: The validated ``EventUploadForm`` instance.
+
+        Returns:
+            HttpResponse: Redirect response from ``super().form_valid(form)``.
+        """
         # Get the cleaned data for image handling
         cleaned_data = form.cleaned_data
         existing_image = cleaned_data.get('existing_image')
@@ -459,30 +564,59 @@ class UploadEventFileView(PermissionRequiredMixin, SuccessMessageMixin, UpdateVi
         return super().form_valid(form)
 
 class CompCreateView(PermissionRequiredMixin, CreateView):
+    """Creates a new competition under a specified event."""
+
     model = Competition
     permission_required = "main.change_competition"
     form_class = CompForm
     template_name = 'main/comp_form.html'
     
     def get_form_kwargs(self):
+        """Passes ``event_id`` from URL kwargs into the competition form.
+
+        Returns:
+            dict[str, Any]: Form keyword arguments including ``event_id``.
+        """
         kwargs = super(CompCreateView, self).get_form_kwargs()
         kwargs.update({'event_id': self.kwargs['event_id']})  # to pass event id to form
         return kwargs
     
     def get_context_data(self, **kwargs):
+        """Adds the target event instance to the template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary including ``event``.
+        """
         context = super().get_context_data(**kwargs)
         context['event'] = Event.objects.get(id=self.kwargs['event_id'])
         return context
     
     def get_success_url(self):
+        """Returns the URL for the parent event detail page.
+
+        Returns:
+            str: Lazy reverse URL for the associated event.
+        """
         # Redirect to the EventDetailView for the event associated with the competition
         return reverse_lazy('event', kwargs={'pk': self.kwargs['event_id']})
 
 @permission_required("main.change_competition")
 def setup_competition_night(request, event_id):
-    '''Creat the standard set of competitions for a competition night
-    Colour or Mono Open for prints & digital plus set for prints and digital
-    Event id provided in url, subject and mono/colour in form'''
+    """Creates standard print and digital competitions for a competition night.
+
+    Creates Open (colour or mono) and Set subject competitions for both print
+    and digital formats under the specified event.
+
+    Args:
+        request: The incoming HTTP request.
+        event_id: Primary key of the ``Event`` to configure.
+
+    Returns:
+        HttpResponse: Rendered setup form or redirect to the event detail page.
+    """
 
     event = Event.objects.get(pk=event_id)
 
@@ -578,10 +712,11 @@ def setup_competition_night(request, event_id):
     return render(request, 'main/setup_competition_night.html', {'form': form, 'event': event})
       
 class EnterCompetitionView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
-    """This is the view for submitting a photo to a competition.
-    It creates an Image object, if there is a photo uploaded the photo is validated 
-    against the competition rules, where possible, the validation (and capitalisation
-    of the title) happen in the ImageForm."""
+    """Handles submitting an ``Image`` entry into a competition.
+
+    Rule validation and title capitalization are primarily handled in ``ImageForm``.
+    """
+
     login_url = "accounts/login/"
     redirect_field_name = "redirect_to"
 
@@ -591,6 +726,11 @@ class EnterCompetitionView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
     success_message = "Entry Uploaded"
 
     def get_initial(self):
+        """Provides initial form values for competition, author, and print flag.
+
+        Returns:
+            dict[str, Any]: Initial form field values.
+        """
         competition = Competition.objects.get(id=self.kwargs['pk'])
         author = Person.objects.get(user=self.request.user)
 
@@ -601,6 +741,11 @@ class EnterCompetitionView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
         }
 
     def get_form_kwargs(self):
+        """Passes competition ``pk`` and ``source_view`` to ``ImageForm``.
+
+        Returns:
+            dict[str, Any]: Keyword arguments for form instantiation.
+        """
         kwargs = super().get_form_kwargs()
         kwargs.update({
             'pk': self.kwargs['pk'],
@@ -610,6 +755,14 @@ class EnterCompetitionView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
     
     # Validation of photo done in the form
     def form_valid(self, form):
+        """Saves the submitted image and links it to the target competition.
+
+        Args:
+            form: The validated ``ImageForm`` instance.
+
+        Returns:
+            HttpResponse: Redirect response from ``super().form_valid(form)``.
+        """
         competition = Competition.objects.get(id=self.kwargs['pk'])
 
         response = super().form_valid(form)
@@ -619,21 +772,43 @@ class EnterCompetitionView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
         return response
 
     def get_context_data(self, **kwargs):
+        """Adds the target competition to the template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary including ``competition``.
+        """
         context = super().get_context_data(**kwargs)
         context['competition'] = Competition.objects.get(id=self.kwargs['pk'])
         return context
 
     def get_success_url(self):
-        """Dynamically generate the success URL based on the event ID."""
+        """Returns the detail URL for the event owning the competition.
+
+        Returns:
+            str: Reverse URL for the associated event.
+        """
         competition = Competition.objects.get(id=self.kwargs['pk'])
         return reverse('event', kwargs={'pk': competition.event.id})
 
 class ViewEntriesView(LoginRequiredMixin, TemplateView):
+    """Displays entries for a competition, including EXIF metadata for officers."""
+
     login_url = "accounts/login/"
     redirect_field_name = "next"
     template_name = 'main/view_entries.html'
 
     def get_context_data(self, **kwargs):
+        """Builds context with competition entries, image IDs, and EXIF info.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary for viewing competition entries.
+        """
         context = super().get_context_data(**kwargs)
         context['competition'] = Competition.objects.get(id=self.kwargs['competition_id'])
         images = context['competition'].images.all()
@@ -660,21 +835,42 @@ class ViewEntriesView(LoginRequiredMixin, TemplateView):
         return context
     
 class ListEntriesView(LoginRequiredMixin, TemplateView):
+    """Displays a list of images entered into a competition."""
+
     login_url = "accounts/login/"
     redirect_field_name = "next"
     template_name = 'main/entries_list.html'
 
     def get_context_data(self, **kwargs):
+        """Adds the competition and its entered images to the template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary with ``competition`` and ``images``.
+        """
         context = super().get_context_data(**kwargs)
         context['competition'] = Competition.objects.get(id=self.kwargs['competition_id'])
         context['images'] = context['competition'].images.all()
         return context
 
 class MemberVotingView(LoginRequiredMixin, View):
+    """Handles member voting on competition entries via GET and POST."""
+
     login_url = "accounts/login/"
     redirect_field_name = "redirect_to"
 
     def get(self, request, competition_id):
+        """Renders the member voting form for a competition.
+
+        Args:
+            request: The incoming HTTP request.
+            competition_id: Primary key of the competition being voted on.
+
+        Returns:
+            HttpResponse: Rendered voting page or redirect to ``events``.
+        """
         try:
             competition = Competition.objects.get(pk=competition_id)
             images = competition.images.all()
@@ -706,6 +902,15 @@ class MemberVotingView(LoginRequiredMixin, View):
             return redirect('events')
 
     def post(self, request, competition_id):
+        """Records submitted member votes for a competition.
+
+        Args:
+            request: The incoming HTTP POST request containing vote selections.
+            competition_id: Primary key of the competition being voted on.
+
+        Returns:
+            HttpResponseRedirect: Redirect to the event page or events list.
+        """
         try:
             competition = Competition.objects.get(pk=competition_id)
             check = None
@@ -739,9 +944,19 @@ class MemberVotingView(LoginRequiredMixin, View):
             return redirect('events_now', year=timezone.now().year )
 
 class PrintVotingView(LoginRequiredMixin, View):
+    """Allows logged-in members to submit print votes for active competitions."""
+
     login_url = "accounts/login/"
 
     def get(self, request):
+        """Renders print voting forms for currently active print competitions.
+
+        Args:
+            request: The incoming HTTP request.
+
+        Returns:
+            HttpResponse: Rendered print voting form template.
+        """
         now = timezone.now()
 
         competitions = Competition.objects.filter(
@@ -781,6 +996,14 @@ class PrintVotingView(LoginRequiredMixin, View):
         )
 
     def post(self, request):
+        """Validates and saves a member's print vote ballot.
+
+        Args:
+            request: The incoming HTTP POST request with ballot data.
+
+        Returns:
+            HttpResponse: Redirect on valid submission or re-rendered GET view.
+        """
         form = PrintVoteForm(
             request.POST,
             require_voter=True
@@ -801,9 +1024,19 @@ class PrintVotingView(LoginRequiredMixin, View):
         return self.get(request)
     
 class PrintPaperVotingView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """Allows authorized users to enter anonymous paper print votes."""
+
     permission_required = "main.add_printvote"
 
     def get(self, request):
+        """Renders paper print voting forms for active print competitions.
+
+        Args:
+            request: The incoming HTTP request.
+
+        Returns:
+            HttpResponse: Rendered print voting form template in paper mode.
+        """
         now = timezone.now()
 
         competitions = Competition.objects.filter(
@@ -831,6 +1064,14 @@ class PrintPaperVotingView(LoginRequiredMixin, PermissionRequiredMixin, View):
         )
 
     def post(self, request):
+        """Validates and records a paper print vote without a voter record.
+
+        Args:
+            request: The incoming HTTP POST request with paper ballot data.
+
+        Returns:
+            HttpResponse: Redirect after saving or re-rendered GET view.
+        """
         form = PrintVoteForm(
             request.POST,
             require_voter=False
@@ -850,9 +1091,26 @@ class PrintPaperVotingView(LoginRequiredMixin, PermissionRequiredMixin, View):
         return self.get(request)
 
 def user_has_permission(user):
+    """Checks whether a user has permission to change competitions.
+
+    Args:
+        user: Django user instance to check.
+
+    Returns:
+        bool: ``True`` if the user has ``main.change_competition``, else ``False``.
+    """
     return user.has_perm("main.change_competition")
 
 def user_gallery_permission(user, gallery_pk):
+    """Checks whether a user can manage images in a specific gallery.
+
+    Args:
+        user: Django user instance with an associated ``person``.
+        gallery_pk: Primary key of the target ``Gallery``.
+
+    Returns:
+        bool: ``True`` if the user holds a qualifying role or is an extra viewer.
+    """
     passes = False
     gallery = Gallery.objects.get(id = gallery_pk)
     posns = ''
@@ -865,6 +1123,11 @@ def user_gallery_permission(user, gallery_pk):
     return passes
 
 def votes_from_printvotes(competition):
+    """Converts ``PrintVote`` ballots into ``Vote`` records and tallies votes.
+
+    Args:
+        competition: The ``Competition`` instance whose print votes are tallied.
+    """
     ballots = PrintVote.objects.filter(competition=competition)
 
     for ballot in ballots:
@@ -891,6 +1154,15 @@ def votes_from_printvotes(competition):
     count_votes(competition=competition)
 
 def print_vote_tally_view(request, competition_id):
+    """Tallies print votes for a competition and redirects to competition night.
+
+    Args:
+        request: The incoming HTTP request.
+        competition_id: Primary key of the competition to tally.
+
+    Returns:
+        HttpResponseRedirect: Redirect to the ``compnight`` view.
+    """
     competition = get_object_or_404(Competition, id=competition_id)
 
     votes_from_printvotes(competition)
@@ -899,6 +1171,11 @@ def print_vote_tally_view(request, competition_id):
     return redirect("compnight")
 
 def count_votes(competition):
+    """Calculates member vote points and creates placement awards for top images.
+
+    Args:
+        competition: The ``Competition`` instance whose member votes are counted.
+    """
 
     # Only count the votes if the competition type has member voting
     n = 0
@@ -970,6 +1247,15 @@ def count_votes(competition):
 @login_required
 @user_passes_test(user_has_permission)
 def count_up_votes(request, competition_id):
+    """Counts member votes for a competition and redirects to its awards page.
+
+    Args:
+        request: The incoming HTTP request.
+        competition_id: Primary key of the competition.
+
+    Returns:
+        HttpResponseRedirect: Redirect to ``competition_awards``.
+    """
     competition = get_object_or_404(Competition, id=competition_id)
     count_votes(competition)
     url = reverse('competition_awards', kwargs={'pk': competition_id})
@@ -978,9 +1264,18 @@ def count_up_votes(request, competition_id):
 @login_required
 @user_passes_test(user_has_permission)
 def asign_print_votes(request, competition_id):
-    '''Add Image objects to PrintVotes based on number of print in comp
-    then run count_votes function tallies votes for teh competition.
-    Should be run when all Images from the comp have been added and all voting is complete.'''
+    """Associates print votes with competition images and tallies results.
+
+    Intended to be run once all competition images have been added and voting
+    has completed.
+
+    Args:
+        request: The incoming HTTP request.
+        competition_id: Primary key of the competition.
+
+    Returns:
+        HttpResponseRedirect: Redirect to ``competition_awards``.
+    """
     competition = get_object_or_404(Competition, id=competition_id)
     votes = PrintVote.objects.filter(competition = competition)
     for vote in votes:
@@ -993,12 +1288,21 @@ def asign_print_votes(request, competition_id):
     return redirect(url)
 
 class JudgeNotesView(LoginRequiredMixin, TemplateView):
-    '''Slideshow and list of images in competition'''
+    """Displays judging notes and slideshow context for an event."""
+
     login_url = "accounts/login/"
     redirect_field_name = "next"
     template_name = 'main/judge_notes.html'
 
     def get_context_data(self, **kwargs):
+        """Adds the event and judging blurb content to the template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary with ``event`` and ``blurb``.
+        """
         context = super().get_context_data(**kwargs)
         event_id = self.kwargs.get('event_id')
         context['event'] = Event.objects.get(id = event_id)
@@ -1006,12 +1310,23 @@ class JudgeNotesView(LoginRequiredMixin, TemplateView):
         return context
 
 class CompAwardsView(DetailView):
-    '''This displays the images and awards for a competition.'''
-    
+    """Displays awarded images, member awards, and judge awards for a competition."""
+
     model = Competition
     template_name = 'main/compgallery.html'
 
     def get_context_data(self, **kwargs):
+        """Populates awarded images, member awards, and judge awards for a competition.
+
+        Tallies member votes automatically if no member awards exist yet and the
+        competition's judging period has closed.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary containing images and award lists.
+        """
         context = super().get_context_data(**kwargs)
         context['images'] = Image.objects.filter(award__competition__id = self.kwargs['pk'],
                                                  award__type__display_award = True).distinct()
@@ -1041,9 +1356,8 @@ class CompAwardsView(DetailView):
         return context
 
 class CompNightView(PermissionRequiredMixin, ListView):
-    '''List of comps on a night, this page will just be used to launch the full screen slideshows on 
-    competition nights.
-    Queryset is all competitions this month.'''
+    """Lists competitions for today's or the next upcoming event on competition night."""
+
     permission_required = "main.change_competition"
     model = Competition
     context_object_name = 'competitions'
@@ -1067,12 +1381,21 @@ class CompNightView(PermissionRequiredMixin, ListView):
     ).order_by('type__type') if event else Competition.objects.none()
 
 class CompNightImagesView(PermissionRequiredMixin, DetailView):
-    '''Slideshow of images in competition'''
+    """Displays a slideshow of images for a competition night entry."""
+
     permission_required = "main.change_competition"
     model = Competition
     template_name = 'main/slideshow.html'
 
     def get_context_data(self, **kwargs):
+        """Adds the companion competition for the event to the slideshow context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary including ``othercomp``.
+        """
         context = super().get_context_data(**kwargs)
         event = context['competition'].event
         if "Set" in context['competition'].type.type:
@@ -1088,18 +1411,22 @@ class CompNightImagesView(PermissionRequiredMixin, DetailView):
         return context
 
 class AllCompsSlideshow(PermissionRequiredMixin, DetailView):
-    '''Slideshow of images in competition'''
+    """Displays a combined slideshow across competitions for an event."""
+
     permission_required = "main.change_competition"
     model = Event
     template_name = 'main/all_slideshow.html'
     
 class CompNightJudgesView(PermissionRequiredMixin, DetailView):
-    '''Slideshow of images in competition'''
+    """Displays a judging slideshow of images for a competition."""
+
     permission_required = "main.change_competition"
     model = Competition
     template_name = 'main/judge_slideshow.html'
 
 class UploadPhotoView(LoginRequiredMixin, UpdateView):
+    """Allows a logged-in user to upload or update a photo on an ``Image`` object."""
+
     login_url = "accounts/login/"
     redirect_field_name = "redirect_to"
     model = Image
@@ -1107,11 +1434,24 @@ class UploadPhotoView(LoginRequiredMixin, UpdateView):
     template_name = 'main/add_photo.html'
     
     def get_success_url(self):
+        """Returns the profile URL for the image's author.
+
+        Returns:
+            str: Reverse URL for the author's profile view.
+        """
         return reverse('profile', kwargs={'pk': self.object.author.id })
 
 @login_required
 def image_search(request):
-    """Return JSON for Select2 AJAX search."""
+    """Searches images by title and returns Select2-compatible JSON results.
+
+    Args:
+        request: The incoming HTTP request with optional ``q`` and ``competition``
+            query parameters.
+
+    Returns:
+        JsonResponse: JSON payload containing up to 20 matching image options.
+    """
     term = request.GET.get("q", "")
     competition_id = request.GET.get("competition")
     
@@ -1133,12 +1473,19 @@ def image_search(request):
     return JsonResponse({"results": results})
 
 class AddImagesToCompetitionView(FormMixin, ListView):
+    """Displays competition images and provides forms to add new or existing images."""
+
     model = Image
     template_name = 'main/add_images_to_comp.html'
     context_object_name = 'images'
     form_class = ImageForm
 
     def get_form_kwargs(self):
+        """Passes competition ``pk``, source view, and gallery flag to ``ImageForm``.
+
+        Returns:
+            dict[str, Any]: Keyword arguments for ``ImageForm``.
+        """
         kwargs = super().get_form_kwargs()
         kwargs['pk'] = self.kwargs.get('pk')
         kwargs['source_view'] = 'add_images'
@@ -1146,10 +1493,23 @@ class AddImagesToCompetitionView(FormMixin, ListView):
         return kwargs
     
     def get_queryset(self):
+        """Returns all images entered into the target competition ordered by ID.
+
+        Returns:
+            QuerySet[Image]: Competition images ordered by primary key.
+        """
         competition = get_object_or_404(Competition, pk=self.kwargs.get('pk'))
         return competition.images.all().order_by('id')
 
     def get_context_data(self, **kwargs):
+        """Adds competition and image upload/selection forms to template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary with competition and forms.
+        """
         context = super().get_context_data(**kwargs)
         competition = get_object_or_404(Competition, pk=self.kwargs.get('pk'))
         context['competition'] = competition
@@ -1158,6 +1518,16 @@ class AddImagesToCompetitionView(FormMixin, ListView):
         return context
 
     def post(self, request, *args, **kwargs):
+        """Handles adding existing images or creating a new competition image.
+
+        Args:
+            request: The incoming HTTP POST request.
+            *args: Positional view arguments.
+            **kwargs: Keyword view arguments containing ``pk``.
+
+        Returns:
+            HttpResponse: Redirect on success or re-rendered template with errors.
+        """
         self.object_list = self.get_queryset()
 
         if "existing_images" in request.POST:
@@ -1177,6 +1547,14 @@ class AddImagesToCompetitionView(FormMixin, ListView):
             return self.form_invalid(form)
 
     def form_valid(self, form):
+        """Saves a new image, attaches it to the competition, and creates a ``PrintImage``.
+
+        Args:
+            form: The validated ``ImageForm`` instance.
+
+        Returns:
+            HttpResponseRedirect: Redirect to the add-images view for the competition.
+        """
         competition = get_object_or_404(Competition, pk=self.kwargs.get('pk'))
         image = form.save(commit=False)
         if "print" in competition.type.type.lower():
@@ -1200,12 +1578,28 @@ class AddImagesToCompetitionView(FormMixin, ListView):
         return redirect(self.get_success_url())
 
     def get_success_url(self):
+        """Returns the URL for adding more images to the same competition.
+
+        Returns:
+            str: Reverse URL for ``competition_add_images``.
+        """
         return reverse('competition_add_images', kwargs={'pk': self.kwargs.get('pk')})
 
 class PrintImageBulkEditView(View):
+    """Allows bulk editing of ``PrintImage`` entries for a competition."""
+
     template_name = "main/printimage_edit.html"
 
     def get(self, request, pk):
+        """Renders the bulk edit formset for print images in a competition.
+
+        Args:
+            request: The incoming HTTP request.
+            pk: Primary key of the competition.
+
+        Returns:
+            HttpResponse: Rendered print image bulk edit template.
+        """
         competition = get_object_or_404(Competition, id=pk)
 
         formset = PrintImageFormSet(
@@ -1222,6 +1616,15 @@ class PrintImageBulkEditView(View):
         })
 
     def post(self, request, pk):
+        """Validates and saves bulk updates to ``PrintImage`` entries.
+
+        Args:
+            request: The incoming HTTP POST request with formset data.
+            pk: Primary key of the competition.
+
+        Returns:
+            HttpResponse: Redirect to ``compnight`` if valid, else re-rendered form.
+        """
         competition = get_object_or_404(Competition, id=pk)
 
         formset = PrintImageFormSet(
@@ -1247,10 +1650,20 @@ class PrintImageBulkEditView(View):
 
 
 class JudgeAwardUpdateView(PermissionRequiredMixin, TemplateView):
+    """Allows authorized users to assign, update, or remove judge awards."""
+
     template_name = 'main/award_entries.html'
     permission_required = "main.change_competition"
     
     def get_context_data(self, **kwargs):
+        """Builds initial judge award formset data for all images in the competition.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary with ``formset`` and ``competition``.
+        """
         context = super().get_context_data(**kwargs)
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
@@ -1275,6 +1688,16 @@ class JudgeAwardUpdateView(PermissionRequiredMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
+        """Persists judge award changes submitted from the award formset.
+
+        Args:
+            request: The incoming HTTP POST request with award formset data.
+            *args: Positional view arguments.
+            **kwargs: Keyword view arguments containing ``pk``.
+
+        Returns:
+            HttpResponse: Redirect to competition awards or re-rendered invalid form.
+        """
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
         formset = JudgeAwardFormSet(request.POST, form_kwargs={'empty_permitted': False})
@@ -1331,10 +1754,20 @@ class JudgeAwardUpdateView(PermissionRequiredMixin, TemplateView):
             return self.render_to_response(self.get_context_data(formset=formset))
 
 class MemberAwardUpdateView(PermissionRequiredMixin, TemplateView):
+    """Allows authorized users to assign, update, or remove member awards."""
+
     template_name = 'main/award_entries.html'
     permission_required = "main.change_competition"
     
     def get_context_data(self, **kwargs):
+        """Builds initial member award formset data for competition images.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary with ``formset`` and ``competition``.
+        """
         context = super().get_context_data(**kwargs)
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
@@ -1359,6 +1792,16 @@ class MemberAwardUpdateView(PermissionRequiredMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
+        """Persists member award changes submitted from the award formset.
+
+        Args:
+            request: The incoming HTTP POST request with award formset data.
+            *args: Positional view arguments.
+            **kwargs: Keyword view arguments containing ``pk``.
+
+        Returns:
+            HttpResponse: Redirect to competition awards or re-rendered invalid form.
+        """
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
         formset = MemberAwardFormSet(request.POST, form_kwargs={'empty_permitted': False})
@@ -1399,7 +1842,8 @@ class MemberAwardUpdateView(PermissionRequiredMixin, TemplateView):
             return self.render_to_response(self.get_context_data(formset=formset))
 
 class GalleryCreateView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
-    '''The view to create an event gallery'''
+    """Creates a new ``Gallery`` associated with an event."""
+
     login_url = "accounts/login/"
     redirect_field_name = "/"
     model = Gallery
@@ -1408,25 +1852,52 @@ class GalleryCreateView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
     success_message = "Gallery Added to Event"
 
     def get_initial(self):
+        """Provides the parent event as initial form data.
+
+        Returns:
+            dict[str, Event]: Dictionary containing the initial ``event``.
+        """
         event = Event.objects.get(id=self.kwargs['pk'])
         return {'event': event }
     
     def get_success_url(self):
+        """Returns the URL for the parent event detail page.
+
+        Returns:
+            str: Lazy reverse URL for the associated event.
+        """
         # Redirect to the EventDetailView for the event associated with the gallery
         return reverse_lazy('event', kwargs={'pk': self.kwargs['pk']})
     
     def get_context_data(self, **kwargs):
+        """Adds the parent event instance to the template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary including ``event``.
+        """
         context = super().get_context_data(**kwargs)
         context['event'] = Event.objects.get(id=self.kwargs['pk'])
         return context
     
     def form_valid(self, form):
+        """Assigns the parent event to the new gallery before saving.
+
+        Args:
+            form: The validated ``GalleryAddForm`` instance.
+
+        Returns:
+            HttpResponse: Redirect response from ``super().form_valid(form)``.
+        """
         event = Event.objects.get(id=self.kwargs['pk'])
         form.instance.event = event  # save the event to the gallery
         return super().form_valid(form)
 
 class AddToGalleryView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
-    '''The view to upload to event galleries, similar to competition upload but without rules'''
+    """Uploads an ``Image`` directly into an event gallery without competition rules."""
+
     login_url = "accounts/login/"
     redirect_field_name = "/"
     model = Image  
@@ -1435,11 +1906,21 @@ class AddToGalleryView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
     success_message = "Image Uploaded to Gallery"
 
     def get_initial(self):
+        """Provides initial gallery and author values for the upload form.
+
+        Returns:
+            dict[str, Any]: Initial values for ``gallery`` and ``author``.
+        """
         gallery = Gallery.objects.get(id=self.kwargs['pk'])
         author = Person.objects.get(user=self.request.user)
         return {'gallery': gallery, 'author': author }
     
     def get_form_kwargs(self):
+        """Passes gallery ``pk``, source view, and gallery flag to ``ImageForm``.
+
+        Returns:
+            dict[str, Any]: Keyword arguments for ``ImageForm``.
+        """
         kwargs = super(AddToGalleryView, self).get_form_kwargs()
         kwargs['pk'] = self.kwargs.get('pk')  # to pass id to form
         kwargs['source_view'] = 'enter_competition'  # Indicate the source view
@@ -1447,12 +1928,25 @@ class AddToGalleryView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
         return kwargs
     
     def get_success_url(self):
+        """Returns the detail URL of the event owning the gallery.
+
+        Returns:
+            str: Lazy reverse URL for the gallery's parent event.
+        """
         # Redirect to the EventDetailView for the event associated with the gallery
         event = Gallery.objects.get(id=self.kwargs['pk']).event
         return reverse_lazy('event', kwargs={'pk': event.id })
     
     # Validation of photo done in the form
     def form_valid(self, form):
+        """Saves the uploaded image and associates it with the target gallery.
+
+        Args:
+            form: The validated ``ImageForm`` instance.
+
+        Returns:
+            HttpResponse: Redirect response from ``super().form_valid(form)``.
+        """
         # Get gallery so we can add the image to it
         gallery = Gallery.objects.get(id=self.kwargs['pk'])
         image = form.save()
@@ -1460,14 +1954,40 @@ class AddToGalleryView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
         return super().form_valid(form)
     
     def get_context_data(self, **kwargs):
+        """Adds the target gallery instance to the template context.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary including ``gallery``.
+        """
         context = super().get_context_data(**kwargs)
         context['gallery'] = Gallery.objects.get(id=self.kwargs['pk'])
         return context
 
 @login_required
 def copy_to_gallery(request, in_gallery_pk):
+    """Copies, moves, or deletes selected images from a source gallery.
+
+    Args:
+        request: The incoming HTTP request.
+        in_gallery_pk: Primary key of the source ``Gallery``.
+
+    Returns:
+        HttpResponse: Rendered selection form or redirect to the event page.
+    """
     @user_passes_test(lambda user: user_gallery_permission(user, in_gallery_pk))
     def inner_copy_to_gallery(request, in_gallery_pk):
+        """Executes gallery image copy, move, or delete actions for authorized users.
+
+        Args:
+            request: The incoming HTTP request.
+            in_gallery_pk: Primary key of the source ``Gallery``.
+
+        Returns:
+            HttpResponse: Rendered selection form or redirect to the event page.
+        """
         in_gallery = Gallery.objects.get(id=in_gallery_pk)
         images = in_gallery.images.all().order_by('author')
 
@@ -1527,28 +2047,50 @@ def copy_to_gallery(request, in_gallery_pk):
     return inner_copy_to_gallery(request, in_gallery_pk)
 
 class NewsletterCreateView(PermissionRequiredMixin, CreateView):
+    """Creates a new club newsletter."""
+
     model = Newsletter
     permission_required = "main.add_newsletter"
     form_class = NewsletterForm
     template_name = 'main/newsletter_form.html'
     
     def get_success_url(self):
+        """Returns the newsletters URL for the newly created issue's year.
+
+        Returns:
+            str: Lazy reverse URL for ``news`` in the issue year.
+        """
         # Redirect to the Newsletter page for the year of the created newsletter
         return reverse_lazy('news', kwargs={'year': self.object.issue_date.year})
     
 class NewsletterUpdateView(PermissionRequiredMixin, UpdateView):
+    """Updates an existing club newsletter."""
+
     model = Newsletter
     permission_required = "main.change_newsletter"
     form_class = NewsletterForm
     template_name = 'main/newsletter_form.html'
     
     def get_success_url(self):
+        """Returns the newsletters URL for the updated issue's year.
+
+        Returns:
+            str: Lazy reverse URL for ``news`` in the issue year.
+        """
         # Redirect to the Newsletter page for the year of the created newsletter
         return reverse_lazy('news', kwargs={'year': self.object.issue_date.year})
 
 
 def add_member(request):
-    '''View which combines 3 forms to add info to User, Person and Member models in one go'''
+    """Creates ``User``, ``Person``, and ``Member`` records from combined forms.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: Redirect to the members list after valid POST, or rendered
+            member creation form.
+    """
     if request.method == "POST":
         uform = UserForm(request.POST, instance=User())
         pform = PersonForm(request.POST, instance=Person())
@@ -1575,14 +2117,18 @@ def add_member(request):
     return render(request, 'main/add_member.html', context)
 
 class AnnualTotalsView(PermissionRequiredMixin, ListView):
-    '''This page lists all people who have entered competitions and total points by year.'''
+    """Lists competition entrants and annual award/entry point totals by year."""
+
     permission_required = "main.change_competition"
     model = Person
     template_name = 'main/totals.html'
     
     def get_year(self):
-        """Return the year for which this view should display data.
-        year can be set in the url, if not set it defaults to this year"""
+        """Returns the target year from URL kwargs or defaults to the current year.
+
+        Returns:
+            int: Year for which annual point totals are calculated.
+        """
         try:
             year = self.kwargs["year"]
         except:
@@ -1590,6 +2136,14 @@ class AnnualTotalsView(PermissionRequiredMixin, ListView):
         return year
     
     def get_context_data(self, **kwargs):
+        """Computes annual competition and award point totals per person.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary containing yearly point breakdowns.
+        """
         context = super().get_context_data(**kwargs)
         year = self.get_year()
         if Award.objects.filter(competition__event__starts__year=year -1):
@@ -1674,6 +2228,17 @@ class AnnualTotalsView(PermissionRequiredMixin, ListView):
 
 @login_required
 def eoy_competition(request):
+    """Allows a member to select or update their digital End of Year entries.
+
+    Selects between mono and colour End of Year digital competitions based on
+    the request path.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: Rendered EoY selection page or redirect to event detail.
+    """
     current_year = timezone.now().year
     if "mono" in request.path:
         user_images = Image.objects.filter(
@@ -1725,6 +2290,17 @@ def eoy_competition(request):
 @login_required
 @user_passes_test(user_has_permission)
 def eoy_competition_prints(request):
+    """Allows authorized users to select print entries for the End of Year competition.
+
+    Selects between mono and colour End of Year print competitions based on the
+    request path.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: Rendered EoY print selection page or redirect to event detail.
+    """
     current_year = timezone.now().year
     if "mono" in request.path:
         user_images = Image.objects.filter(
@@ -1774,6 +2350,14 @@ def eoy_competition_prints(request):
 @login_required
 @user_passes_test(user_has_permission)
 def eoy_competition_labels(request):
+    """Renders printable labels for images entered in the End of Year print competition.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: Rendered EoY labels template.
+    """
     current_year = timezone.now().year
     if "mono" in request.path:
         end_of_year_competition = Competition.objects.get(event__starts__year=current_year,
@@ -1796,11 +2380,20 @@ def eoy_competition_labels(request):
     })
 
 class ResourcesView(ListView):
-    '''This page lists all resources for download based on user membership and/or position.'''
+    """Lists downloadable resources filtered by membership, group, and position."""
+
     model = Resource
     template_name = 'main/resources.html'
 
     def get_context_data(self, **kwargs):
+        """Filters available resources by visibility, membership, role, and position.
+
+        Args:
+            **kwargs: Additional keyword arguments passed to the view context.
+
+        Returns:
+            dict[str, Any]: Context dictionary with categorized resource querysets.
+        """
         context = super().get_context_data(**kwargs)
         if self.request.user.person.member.current:
             context['member'] = True
@@ -1833,6 +2426,15 @@ class ResourcesView(ListView):
         return context
     
 def download_resource(request, resource_id):
+    """Serves a resource file as an attachment download.
+
+    Args:
+        request: The incoming HTTP request.
+        resource_id: Primary key of the ``Resource`` to download.
+
+    Returns:
+        FileResponse: File download response with attachment headers.
+    """
     resource = get_object_or_404(Resource, pk=resource_id)
     file_path = resource.file.path
     file_name = resource.file.name.split('/')[-1] 

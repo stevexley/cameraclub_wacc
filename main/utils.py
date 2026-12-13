@@ -22,8 +22,17 @@ from django.conf import settings
 from django.contrib.auth.decorators import permission_required
 
 def setTitleCase(title):
-    '''This function converts a string into titlecase while ignoring "stopwords"
-    (things like and, the, in, on) to create a properly capitalised title.'''
+    """Converts a string to title case while keeping English stopwords lowercase.
+
+    The first word is always capitalized, while subsequent English stopwords
+    from NLTK remain in lowercase.
+
+    Args:
+        title: The input string to format.
+
+    Returns:
+        str: The formatted title-cased string.
+    """
     exceptions = []
     exceptions.append([word for word in stopwords.words('english')])
     exceptions = list(chain.from_iterable(exceptions))
@@ -38,6 +47,14 @@ def setTitleCase(title):
     return " ".join(final)
 
 def photo2img(photo):
+    """Converts an uploaded or disk-backed photo file into an OpenCV BGR image.
+
+    Args:
+        photo: An ``InMemoryUploadedFile`` or a file object with a ``path`` attribute.
+
+    Returns:
+        numpy.ndarray: Image array in OpenCV BGR format.
+    """
     # Check if the uploaded file is in-memory (InMemoryUploadedFile)
     if isinstance(photo, InMemoryUploadedFile):
         # Read the in-memory file and convert it to a format OpenCV can handle
@@ -53,7 +70,14 @@ def photo2img(photo):
     return img
         
 def checkWidth(photo):
-    '''Checks that the width of the photo is 1920 pixels or less'''
+    """Checks whether a photo's width is at most 1920 pixels.
+
+    Args:
+        photo: An ``InMemoryUploadedFile`` or file object with a ``path`` attribute.
+
+    Returns:
+        bool: ``True`` if width is 1920 pixels or less, otherwise ``False``.
+    """
     img = photo2img(photo)
     hgt, wid, chan = img.shape
     if wid <= 1920:
@@ -62,7 +86,14 @@ def checkWidth(photo):
         return False
     
 def checkHeight(photo):
-    '''Checks that the height of the photo is 1200 pixels or less'''
+    """Checks whether a photo's height is at most 1200 pixels.
+
+    Args:
+        photo: An ``InMemoryUploadedFile`` or file object with a ``path`` attribute.
+
+    Returns:
+        bool: ``True`` if height is 1200 pixels or less, otherwise ``False``.
+    """
     img = photo2img(photo)
     hgt, wid, chan = img.shape
     if hgt <= 1200:
@@ -71,35 +102,33 @@ def checkHeight(photo):
         return False
     
 def checkOneEntry(author, competition):
-    """Checks through the images in the comp and returns False
-    if it finds one with the same author as the current user.
-    Otherwise returns True"""
+    """Checks whether an author has not yet entered an image in a competition.
+
+    Args:
+        author: The ``Person`` instance submitting an entry.
+        competition: The ``Competition`` instance to check against.
+
+    Returns:
+        bool: ``True`` if the author has no existing entries in the competition,
+            otherwise ``False``.
+    """
     for entry in competition.images.all():
         if entry.author == author:
             return False
     return True
 
-# def checkMono(photo, hue_threshold=2):
-    # try:
-    #     # Read the image
-    #     img = photo2img(photo)
-
-    #     # Convert the image to the HSV color space
-    #     hsv_image = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-
-    #     # Extract the hue channel
-    #     hue_channel = hsv_image[:, :, 0]
-
-    #     # Calculate the standard deviation of the hue channel
-    #     hue_std = np.std(hue_channel)
-
-    #     # Compare the standard deviation to the hue threshold
-    #     if hue_std <= hue_threshold:
-    #         return True
-    #     else:
-    #         return False
-    
 def checkMono(photo, unique_colors_threshold=64):
+    """Checks whether a photo qualifies as monochrome based on unique grayscale values.
+
+    Args:
+        photo: An ``InMemoryUploadedFile`` or file object with a ``path`` attribute.
+        unique_colors_threshold: Maximum number of unique grayscale intensities
+            allowed. Defaults to 64.
+
+    Returns:
+        bool: ``True`` if unique grayscale values do not exceed the threshold,
+            otherwise ``False``.
+    """
     try:
         # Read the image
         img = photo2img(photo)
@@ -120,6 +149,14 @@ def checkMono(photo, unique_colors_threshold=64):
         return False
 
 def get_exif_data(image_path):
+       """Extracts decoded EXIF metadata tags from an image file.
+
+       Args:
+           image_path: File path or file-like object readable by ``PIL.Image.open``.
+
+       Returns:
+           dict[str, Any]: Mapping of human-readable EXIF tag names to their values.
+       """
        img = PIL.Image.open(image_path)
        exif_data = img._getexif()
        exif = {}
@@ -131,6 +168,16 @@ def get_exif_data(image_path):
 
 # week_day is 0-6, 0=Monday
 def nth_weekday(temp, nth_week, week_day):
+    """Calculates the date of the nth occurrence of a weekday from a starting date.
+
+    Args:
+        temp: Tuple of ``(year, month, day)`` passed to ``datetime``.
+        nth_week: 1-based occurrence index (e.g., 1 for first, 3 for third).
+        week_day: Target day of the week where 0 is Monday and 6 is Sunday.
+
+    Returns:
+        datetime: The resulting ``datetime`` for the requested weekday occurrence.
+    """
     temp = datetime(*temp)
     adj = (week_day - temp.weekday()) % 7
     temp += timedelta(days=adj)
@@ -139,11 +186,18 @@ def nth_weekday(temp, nth_week, week_day):
 
 @permission_required("main.change_event")   
 def createwaccevents(request):
-    '''Creates the standard Events for the following year
-    Workshops on 1st Monday of each month (Jan - Nov)
-    Comp Nights on 3rd Monday of each Month (Jan - Nov)
-    Annual Dinner 1st Monday in December.
-    Clean up will be needed but this saves a bunch of repetative creation.'''
+    """Creates standard workshop, competition, and dinner events for the next year.
+
+    Generates Workshop Nights on the 1st Monday and Competition Nights on the
+    3rd Monday of January through November, plus the Awards Dinner on the 1st
+    Monday of December.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: Confirmation message after creating all events.
+    """
     year = datetime.now().year + 1
     for month in range (1,12):
         first_date = (year, month, 1)
@@ -189,9 +243,17 @@ def createwaccevents(request):
 
 @permission_required("main.change_event")
 def move_imported_events(request):
-    '''In the old Access DB all the competition nights were 
-    listed as the 1st of the month.  That data has been used 
-    to create all the past events so the dates are wrong.'''
+    """Moves imported competition events to the third Monday of each month.
+
+    Corrects legacy imported competition events initially dated on the 1st of
+    each month by shifting them to the 3rd Monday from 19:30 to 21:30 (+0800).
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: Confirmation message after updating event dates.
+    """
     # from 2011 to 2022
     #for year in range(2011,2024):
     year = 2024
@@ -209,9 +271,17 @@ def move_imported_events(request):
 
 @permission_required("main.change_event")
 def move_comps_to_1st(request):
-    '''In the old Access DB all the competition nights were 
-    listed as the 1st of the month.  To easy import of that 
-    data set all events and comp dates to 1st of month.'''
+    """Sets all competition event dates to the 1st of their respective months.
+
+    Aligns competition events with legacy Access database import conventions
+    using 19:30 to 21:30 in the ``Australia/Perth`` timezone.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: Confirmation message after resetting competition dates.
+    """
 
     compevents = Event.objects.filter(name__icontains = "Competition")
     for event in compevents:
@@ -227,8 +297,16 @@ def move_comps_to_1st(request):
     return HttpResponse("Competition Dates Set to 1st")
 
 def award_gold(request, comp_pk, image_pk):
-    '''Award a gold judge's award to the image in the comp
-    Remove any other judge's awards if they exist'''
+    """Assigns a Gold judge's award to an image, replacing prior judge awards.
+
+    Args:
+        request: The incoming HTTP request.
+        comp_pk: Primary key of the target ``Competition``.
+        image_pk: Primary key of the target ``Image``.
+
+    Returns:
+        HttpResponse: Confirmation response indicating Gold was awarded.
+    """
     awards = Award.objects.filter(
         image_id = image_pk,
         type__awarded_by__awarded_by = "judge's award",
@@ -246,8 +324,16 @@ def award_gold(request, comp_pk, image_pk):
     return HttpResponse("Gold Awarded")
 
 def award_gold_dist(request, comp_pk, image_pk):
-    '''Award a gold distinction judge's award to the image in the comp
-    Remove any other judge's awards if they exist'''
+    """Assigns a Gold Distinction judge's award to an image, replacing prior judge awards.
+
+    Args:
+        request: The incoming HTTP request.
+        comp_pk: Primary key of the target ``Competition``.
+        image_pk: Primary key of the target ``Image``.
+
+    Returns:
+        HttpResponse: Confirmation response indicating Gold Distinction was awarded.
+    """
     awards = Award.objects.filter(
         image_id = image_pk,
         type__awarded_by__awarded_by = "judge's award",
@@ -266,7 +352,16 @@ def award_gold_dist(request, comp_pk, image_pk):
     return HttpResponse("Gold Distinction Awarded")
 
 def award_silver(request, comp_pk, image_pk):
-    '''Award a silver judge's award to the image in the comp'''
+    """Assigns a Silver judge's award to an image, replacing prior judge awards.
+
+    Args:
+        request: The incoming HTTP request.
+        comp_pk: Primary key of the target ``Competition``.
+        image_pk: Primary key of the target ``Image``.
+
+    Returns:
+        HttpResponse: Confirmation response indicating Silver was awarded.
+    """
     awards = Award.objects.filter(
         image_id = image_pk,
         type__awarded_by__awarded_by = "judge's award",
@@ -284,7 +379,16 @@ def award_silver(request, comp_pk, image_pk):
     return HttpResponse("Silver Awarded")
 
 def award_bronze(request, comp_pk, image_pk):
-    '''Award a silver judge's award to the image in the comp'''
+    """Assigns a Bronze judge's award to an image, replacing prior judge awards.
+
+    Args:
+        request: The incoming HTTP request.
+        comp_pk: Primary key of the target ``Competition``.
+        image_pk: Primary key of the target ``Image``.
+
+    Returns:
+        HttpResponse: Confirmation response indicating Bronze was awarded.
+    """
     awards = Award.objects.filter(
         image_id = image_pk,
         type__awarded_by__awarded_by = "judge's award",
@@ -303,7 +407,16 @@ def award_bronze(request, comp_pk, image_pk):
     return HttpResponse("Bronze Awarded")
 
 def award_merit(request, comp_pk, image_pk):
-    '''Award a judge's merit award to the image in the comp'''
+    """Assigns a Merit judge's award to an image, replacing prior judge awards.
+
+    Args:
+        request: The incoming HTTP request.
+        comp_pk: Primary key of the target ``Competition``.
+        image_pk: Primary key of the target ``Image``.
+
+    Returns:
+        HttpResponse: Confirmation response indicating Merit was awarded.
+    """
     awards = Award.objects.filter(
         image_id = image_pk,
         type__awarded_by__awarded_by = "judge's award",
@@ -322,8 +435,18 @@ def award_merit(request, comp_pk, image_pk):
     return HttpResponse("Merit Awarded")
 
 def import_pics(request):
-    '''Loop through images, find files in media directory that match author name and title
-    add matching filename as photo.'''
+    """Matches ``Image`` records lacking a file with photos in ``PHOTOS_ROOT``.
+
+    Scans ``settings.PHOTOS_ROOT`` for filenames containing both the image's
+    lowercase title and ``firstname_surname``, attaching matched files and
+    logging results to ``import.log``.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: Confirmation response once matching completes.
+    """
     images = Image.objects.filter(photo=None)
     directory = settings.PHOTOS_ROOT
     for img in images:
@@ -346,13 +469,29 @@ def import_pics(request):
     return HttpResponse("Imported Pics")
                     
 def cleanup_photos(request):
-    '''Remove badly imported photos'''
+    """Resets empty-string ``photo`` fields on ``Image`` records to ``None``.
+
+    Args:
+        request: The incoming HTTP request.
+    """
     images = Image.objects.filter(photo = '')
     for img in images:
         img.photo = None
         img.save()
 
 def zip_comp_images(request, comp_pk):
+    """Bundles all photos from a competition into a downloadable ZIP archive.
+
+    Formats filenames for WAPF/PrintWest events using mono/colour prefixes,
+    and slugified author and title names for standard competitions.
+
+    Args:
+        request: The incoming HTTP request.
+        comp_pk: Primary key of the target ``Competition``.
+
+    Returns:
+        FileResponse: Downloadable ZIP file response containing competition photos.
+    """
     comp = Competition.objects.get(id=comp_pk)
     images = Image.objects.filter(competitions=comp, photo__isnull=False).distinct()
 
@@ -378,6 +517,18 @@ def zip_comp_images(request, comp_pk):
     return response
 
 def zip_gallery(request, gallery_pk):
+    """Bundles all photos from a gallery into a downloadable ZIP archive.
+
+    Formats filenames with WAPF/PrintWest prefixes when applicable, or as
+    ``First Last_Title.jpg`` for standard galleries.
+
+    Args:
+        request: The incoming HTTP request.
+        gallery_pk: Primary key of the target ``Gallery``.
+
+    Returns:
+        FileResponse: Downloadable ZIP file response containing gallery photos.
+    """
     gallery = Gallery.objects.get(id=gallery_pk)
     images = Image.objects.filter(galleries=gallery, photo__isnull=False).distinct()
 
@@ -403,6 +554,17 @@ def zip_gallery(request, gallery_pk):
     return response
 
 def pick_a_pic(event_pk):
+    """Selects a featured awarded image from an event's Set Digital competition.
+
+    Searches for an image with award type 1 or 4 in the event's ``Set Digital``
+    competition.
+
+    Args:
+        event_pk: Primary key of the target ``Event``.
+
+    Returns:
+        Optional[Image]: Matching awarded ``Image`` instance, or ``None`` if none found.
+    """
     comps = Competition.objects.filter(event__id=event_pk, type__type='Set Digital')
     for comp in comps:
         for award_type in [1, 4]:
@@ -413,6 +575,14 @@ def pick_a_pic(event_pk):
 
 @permission_required("main.change_event")
 def set_comp_images(request):
+    """Iterates over events with competitions and looks up a featured image for each.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: HTTP 200 status response.
+    """
     for event in Event.objects.filter(competition__isnull = False):
         imageid = pick_a_pic(event.id)
         
@@ -420,6 +590,15 @@ def set_comp_images(request):
 
 @permission_required("main.change_event")
 def set_comp_image(request, event_pk):
+    """Sets the featured image for a specific event from its competition awards.
+
+    Args:
+        request: The incoming HTTP request.
+        event_pk: Primary key of the target ``Event``.
+
+    Returns:
+        HttpResponse: HTTP 200 status response.
+    """
     event = Event.objects.get(id = event_pk)
     imageid = pick_a_pic(event.id)
     if imageid > 0:
