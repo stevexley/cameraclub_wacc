@@ -21,30 +21,75 @@ from django.utils.text import slugify
 from django.conf import settings
 from django.contrib.auth.decorators import permission_required
 
-def setTitleCase(title):
-    """Converts a string to title case while keeping English stopwords lowercase.
+def setTitleCase(title, max_caps_len=5):
+    """Converts a string to title case while preserving stopwords and short ALL CAPS tokens.
 
-    The first word is always capitalized, while subsequent English stopwords
-    from NLTK remain in lowercase.
+    Preserves short ALL CAPS words/acronyms (2 to ``max_caps_len`` letters) and
+    keeps subsequent English stopwords from NLTK lowercase unless they qualify
+    as ALL CAPS. If the entire title consists of ALL CAPS tokens, normal title
+    casing is applied instead so full-caps titles are normalized. Handles
+    hyphenated words and collapses or safely skips extra spaces.
 
     Args:
         title: The input string to format.
+        max_caps_len: Maximum number of letters for a token to be treated as an
+            ALL CAPS acronym/emphasis word rather than part of a full-caps
+            title. Defaults to 5.
 
     Returns:
         str: The formatted title-cased string.
     """
-    exceptions = []
-    exceptions.append([word for word in stopwords.words('english')])
-    exceptions = list(chain.from_iterable(exceptions))
-    list_of_words = re.split(' ', title) 
-    final = [list_of_words[0].capitalize()] 
-    for word in list_of_words[1:]: 
-        word = word.lower()
-        if word in exceptions:
-            final.append(word)
-        else:
-            final.append(word.capitalize())
-    return " ".join(final)
+    if not title or not title.strip():
+        return ""
+
+    exceptions = set(stopwords.words('english'))
+    tokens = [token for token in title.split(' ') if token]
+
+    def _is_caps_token(part):
+        letters = [ch for ch in part if ch.isalpha()]
+        return 2 <= len(letters) <= max_caps_len and part.isupper()
+
+    def _format_part(part, is_first_word, is_first_hyphen_part):
+        if _is_caps_token(part):
+            return part
+
+        lower_part = part.lower()
+        if not is_first_word and is_first_hyphen_part and lower_part in exceptions:
+            return lower_part
+        return lower_part.capitalize()
+
+    def _format_token(token, is_first_word):
+        if '-' in token:
+            parts = token.split('-')
+            return '-'.join(
+                _format_part(part, is_first_word, idx == 0)
+                for idx, part in enumerate(parts)
+            )
+        return _format_part(token, is_first_word, True)
+
+    # If every token in the title is an ALL CAPS token, normalize the whole title
+    if all(_is_caps_token(token) for token in tokens):
+        formatted = []
+        for idx, token in enumerate(tokens):
+            if '-' in token:
+                parts = token.split('-')
+                formatted.append('-'.join(
+                    part.lower() if (idx > 0 and p_idx == 0 and part.lower() in exceptions)
+                    else part.lower().capitalize()
+                    for p_idx, part in enumerate(parts)
+                ))
+            else:
+                lower_tok = token.lower()
+                if idx > 0 and lower_tok in exceptions:
+                    formatted.append(lower_tok)
+                else:
+                    formatted.append(lower_tok.capitalize())
+        return " ".join(formatted)
+
+    return " ".join(
+        _format_token(token, idx == 0)
+        for idx, token in enumerate(tokens)
+    )
 
 def photo2img(photo):
     """Converts an uploaded or disk-backed photo file into an OpenCV BGR image.
