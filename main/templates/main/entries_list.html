@@ -27,7 +27,11 @@
                     </tr>
                     {% for image in images %}
                     <tr>
-                        <td>{{ forloop.counter }} </td>
+                        <td>
+                          {% if image.print_number %}{{ image.print_number }}
+                          {% else %}{{ forloop.counter }}
+                          {% endif %} 
+                        </td>
                         <td>{{ image.title }}</td>
                         <td>        </td>
                         <td></td>

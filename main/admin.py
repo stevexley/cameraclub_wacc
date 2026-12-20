@@ -130,6 +130,7 @@ class EventAdmin(admin.ModelAdmin):
 
 admin.site.register(Rule)
 admin.site.register(CompetitionType)
+admin.site.register(Ranking)
 
 @admin.register(Subject)
 class SubjectAdmin(admin.ModelAdmin):

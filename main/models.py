@@ -261,6 +261,7 @@ class Competition(models.Model):
     event = models.ForeignKey(Event, on_delete=models.PROTECT)
     display_all = models.BooleanField(default=False)
     display_awarded = models.BooleanField(default=True)
+    extra_admins = models.ManyToManyField(Person, blank=True)
     
     def __str__(self):
         subject = self.subject.subject if self.subject else None
@@ -344,9 +345,34 @@ class Gallery(models.Model):
 
     def __str__(self):
         return self.name
-    
+
+class Ranking(models.Model):
+    '''Opinion on whether an image should be selected for a competition
+    it containes an integer rank which can be used in ordering the display of images in a list/queryset
+    active can be used to hide old rankings no longer in use'''
+    id = models.AutoField(primary_key=True)
+    name = models.CharField(10)
+    rank = models.SmallIntegerField(default=0)
+    active = models.BooleanField(default=True)
+
+    def __str__(self):
+            return self.name
+
+class ImageCompetitionRanking(models.Model):
+    '''Rank images in a competition to allow selection for external competitions'''
+    id = models.AutoField(primary_key=True)
+    image = models.ForeignKey(Image, on_delete=models.CASCADE)
+    competition = models.ForeignKey(Competition, on_delete=models.CASCADE)
+    ranking = models.ForeignKey(Ranking, blank=True, null=True, on_delete=models.PROTECT)
+    user = models.ForeignKey(User, null=True, on_delete=models.CASCADE)
+    comment = models.TextField(blank=True, null=True)
+
+    def __str__(self):
+            return self.image.title + " ranked " + str(self.ranking.name) + " in " + self.competition 
+
 class ImageCompetitionComment(models.Model):
-    '''Judges can type in comments while reviewing images to read out on comp night'''
+    '''Judges can type in comments while reviewing images to read out on comp night
+    and others can add comments during ranking'''
     id = models.AutoField(primary_key=True)
     image = models.ForeignKey(Image, on_delete=models.CASCADE)
     competition = models.ForeignKey(Competition, on_delete=models.CASCADE)

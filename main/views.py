@@ -13,8 +13,10 @@ from django.views.generic.detail import DetailView
 from django.views.generic.edit import FormMixin
 from django.views.generic import CreateView, UpdateView, TemplateView, FormView
 from django.forms import inlineformset_factory
-from django.db.models import Sum, Max, Min, OuterRef, Subquery, Q, Prefetch
+from django.db.models import Sum, Max, Min, OuterRef, Subquery, Q, Prefetch, F, Avg, Count
 from django.db.models.functions import Coalesce
+from functools import wraps
+from django.core.exceptions import PermissionDenied
 
 from .models import Image, Event, Competition, CompetitionType, Person, Member, User, Blurb, \
     Gallery, VoteOption, Vote, Award, AwardType, Subject, Position, Newsletter, Resource
@@ -465,8 +467,6 @@ class EventDetailView(DetailView):
                     countcomps += 1
 
         context['all_awarded'] = False
-        print(str(len(context['comps'])))
-        print(str(countcomps))
         if len(context['comps']) == countcomps and countcomps > 0:
             context['all_awarded'] = True
 
@@ -811,7 +811,7 @@ class ViewEntriesView(LoginRequiredMixin, TemplateView):
         """
         context = super().get_context_data(**kwargs)
         context['competition'] = Competition.objects.get(id=self.kwargs['competition_id'])
-        images = context['competition'].images.all()
+        images = context['competition'].images.all().order_by('title', 'id')
         image_index = []
         posns = ""
         for pos in self.request.user.person.position.all():
@@ -852,7 +852,21 @@ class ListEntriesView(LoginRequiredMixin, TemplateView):
         """
         context = super().get_context_data(**kwargs)
         context['competition'] = Competition.objects.get(id=self.kwargs['competition_id'])
-        context['images'] = context['competition'].images.all()
+        if "Prints" in context['competition'].type.type:
+            print_number_qs = (
+                PrintImage.objects
+                .filter(competition=context['competition'], image=OuterRef("pk"))
+                .values("number")[:1]
+            )
+            context['images'] = (
+                Image.objects
+                .filter(competitions=context['competition'])
+                .select_related("author")
+                .annotate(print_number=Subquery(print_number_qs))
+                .order_by(F("print_number").asc(nulls_last=True), "title", "id")
+            )
+        else:
+            context['images'] = context['competition'].images.all().order_by('title', 'id')
         return context
 
 class MemberVotingView(LoginRequiredMixin, View):
@@ -1090,16 +1104,42 @@ class PrintPaperVotingView(LoginRequiredMixin, PermissionRequiredMixin, View):
 
         return self.get(request)
 
-def user_has_permission(user):
-    """Checks whether a user has permission to change competitions.
+def user_has_comp_permission(user, comp_id=None):
+    """Checks whether a user has permission to change the competition.
 
     Args:
         user: Django user instance to check.
+        comp_id: id of the competition in question.
 
     Returns:
-        bool: ``True`` if the user has ``main.change_competition``, else ``False``.
+        bool: ``True`` if the user has ``main.change_competition`` or is in the extra_admins
+        for the competition, else ``False``.
     """
-    return user.has_perm("main.change_competition")
+    try:
+        comp = Competition.objects.get(id = comp_id)
+        if user.has_perm("main.change_competition"):   
+            return True
+        elif user.person in comp.extra_admins:
+            return True
+        else:
+            return False
+    except:
+        if user.has_perm("main.change_competition"):   
+            return True
+        else:
+            return False
+
+def comp_permission_required(view_func):
+    @wraps(view_func)
+    def _wrapped_view(request, *args, **kwargs):
+        comp_id = kwargs.get("comp_id") or kwargs.get("competition_id")
+        if not request.user.is_authenticated:
+            from django.contrib.auth.views import redirect_to_login
+            return redirect_to_login(request.get_full_path())
+        if not user_has_comp_permission(request.user, comp_id):
+            raise PermissionDenied
+        return view_func(request, *args, **kwargs)
+    return _wrapped_view
 
 def user_gallery_permission(user, gallery_pk):
     """Checks whether a user can manage images in a specific gallery.
@@ -1245,7 +1285,7 @@ def count_votes(competition):
     return 
 
 @login_required
-@user_passes_test(user_has_permission)
+@comp_permission_required
 def count_up_votes(request, competition_id):
     """Counts member votes for a competition and redirects to its awards page.
 
@@ -1262,7 +1302,7 @@ def count_up_votes(request, competition_id):
     return redirect(url)
 
 @login_required
-@user_passes_test(user_has_permission)
+@comp_permission_required
 def asign_print_votes(request, competition_id):
     """Associates print votes with competition images and tallies results.
 
@@ -1668,7 +1708,21 @@ class JudgeAwardUpdateView(PermissionRequiredMixin, TemplateView):
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
         if 'formset' not in context:
-            images = competition.images.all().order_by('id')
+            if "Prints" in competition.type.type:
+                print_number_qs = (
+                    PrintImage.objects
+                    .filter(competition=competition, image=OuterRef("pk"))
+                    .values("number")[:1]
+                )
+                images = (
+                    Image.objects
+                    .filter(competitions=competition)
+                    .select_related("author")
+                    .annotate(print_number=Subquery(print_number_qs))
+                    .order_by(F("print_number").asc(nulls_last=True), "title", "id")
+                )
+            else:
+                images = competition.images.all().order_by('title', 'id')
             formset_data = []
             for image in images:
                 award = Award.objects.filter(image=image, 
@@ -1772,7 +1826,21 @@ class MemberAwardUpdateView(PermissionRequiredMixin, TemplateView):
         competition_id = self.kwargs.get('pk')
         competition = Competition.objects.get(pk=competition_id)
         if 'formset' not in context:
-            images = competition.images.all().order_by('id')
+            if "Prints" in competition.type.type:
+                print_number_qs = (
+                    PrintImage.objects
+                    .filter(competition=competition, image=OuterRef("pk"))
+                    .values("number")[:1]
+                )
+                images = (
+                    Image.objects
+                    .filter(competitions=competition)
+                    .select_related("author")
+                    .annotate(print_number=Subquery(print_number_qs))
+                    .order_by(F("print_number").asc(nulls_last=True), "title", "id")
+                )
+            else:
+                images = competition.images.all().order_by('title', 'id')
             formset_data = []
             for image in images:
                 award = Award.objects.filter(image=image, 
@@ -1840,6 +1908,154 @@ class MemberAwardUpdateView(PermissionRequiredMixin, TemplateView):
         else:
             # If the formset is invalid, re-render the template with errors
             return self.render_to_response(self.get_context_data(formset=formset))
+
+class CompetitionRankingView(View):
+    """Allows ranking of Images to help decide entries in external competitions."""
+
+    template_name = "main/comp_ranking.html"
+
+    def get(self, request, pk):
+        """Renders the formset for external competition submissions.
+
+        Args:
+            request: The incoming HTTP request.
+            pk: Primary key of the competition.
+
+        Returns:
+            HttpResponse: Rendered print image bulk edit template.
+        """
+        competition = get_object_or_404(Competition, id=pk)
+        user=self.request.user
+
+        # Create ImageCompetitionRanking objects if they don't exist
+        for image in competition.images.all():
+            ImageCompetitionRanking.objects.get_or_create(
+                competition=competition,
+                user=user,
+                image=image,
+            )
+
+        queryset = (
+            ImageCompetitionRanking.objects
+            .filter(competition=competition, user=user)
+            .select_related('image', 'image__author', 'ranking')
+            .order_by(F('ranking__rank').desc(nulls_last=True), 'image__author', 'image__title')
+        )
+        formset = CompRankingFormSet(queryset=queryset, competition=competition)
+
+        comp_director = False
+        posns = ""
+        for pos in user.person.position.all():
+            posns = posns + pos.position
+            if any(role in posns for role in ["Competition"]):
+                comp_director = True
+
+        return render(request, self.template_name, {
+            "competition": competition,
+            "formset": formset,
+            "comp_director": comp_director,
+        })
+
+    def post(self, request, pk):
+        """Validates and saves bulk updates to ``ImageCompetitionRanking`` entries.
+
+        Args:
+            request: The incoming HTTP POST request with formset data.
+            pk: Primary key of the competition.
+
+        Returns:
+            HttpResponse: Re-rendered form (sorted by updated ranking). 
+        """
+        competition = get_object_or_404(Competition, id=pk)
+        user=self.request.user
+
+        formset = CompRankingFormSet(
+            request.POST,
+            queryset=ImageCompetitionRanking.objects
+                .filter(competition=competition, user=user)
+                .select_related('image', 'image__author__member__person'),
+            competition = competition
+        )
+
+        comp_director = False
+        posns = ""
+        for pos in user.person.position.all():
+            posns = posns + pos.position
+            if any(role in posns for role in ["Competition"]):
+                comp_director = True
+       
+        if formset.is_valid():
+        # Handle checked "Remove" (DELETE) boxes first
+            for form in formset.deleted_forms:
+                ranking_obj = form.instance
+                if ranking_obj.pk:
+                    if ranking_obj.image:
+                        competition.images.remove(ranking_obj.image)
+                    ranking_obj.delete()
+
+            # Save remaining / updated rankings
+            instances = formset.save(commit=False)
+            for instance in instances:
+                instance.competition = competition
+                instance.user = user
+                instance.save()
+            formset.save_m2m()
+
+            messages.success(request, "Image rankings updated")
+            return redirect(request.path)
+
+        return render(request, self.template_name, {
+            "competition": competition,
+            "formset": formset,
+            "comp_director": comp_director,
+        })
+
+class CompetitionRankingSummaryView(View):
+    """Displays all member rankings and comments for a competition."""
+
+    template_name = "main/comp_ranking_summary.html"
+
+    def get(self, request, pk):
+        competition = get_object_or_404(Competition, id=pk)
+
+        rankings = (
+            ImageCompetitionRanking.objects
+            .filter(competition=competition, image__in=competition.images.all())
+            .select_related("image", "image__author", "user", "ranking")
+            .order_by(
+                F("ranking__rank").desc(nulls_last=True),
+                "image__title",
+                "user__person",
+            )
+        )
+
+        # Optional per-image summary (average/count across users)
+        image_summaries = (
+            competition.images.all()
+            .select_related("author")
+            .annotate(
+                avg_rank=Avg("imagecompetitionranking__ranking__rank", filter=models.Q(imagecompetitionranking__competition=competition)),
+                vote_count=Count("imagecompetitionranking", filter=models.Q(imagecompetitionranking__competition=competition)),
+            )
+            .prefetch_related(
+                Prefetch(
+                    "imagecompetitionranking_set",
+                    queryset=ImageCompetitionRanking.objects
+                        .filter(competition=competition)
+                        .select_related("user", "ranking")
+                        .order_by("user__username"),
+                    to_attr="comp_rankings",
+                )
+            )
+            .order_by(F("avg_rank").desc(nulls_last=True), "title")
+        )
+
+        return render(request, self.template_name, {
+            "competition": competition,
+            "rankings": rankings,
+            "image_summaries": image_summaries,
+        })
+
 
 class GalleryCreateView(LoginRequiredMixin, SuccessMessageMixin, CreateView):
     """Creates a new ``Gallery`` associated with an event."""
@@ -2288,7 +2504,7 @@ def eoy_competition(request):
     })
 
 @login_required
-@user_passes_test(user_has_permission)
+@comp_permission_required
 def eoy_competition_prints(request):
     """Allows authorized users to select print entries for the End of Year competition.
 
@@ -2348,7 +2564,7 @@ def eoy_competition_prints(request):
     })
 
 @login_required
-@user_passes_test(user_has_permission)
+@comp_permission_required
 def eoy_competition_labels(request):
     """Renders printable labels for images entered in the End of Year print competition.
 

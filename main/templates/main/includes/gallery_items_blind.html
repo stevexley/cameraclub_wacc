@@ -13,7 +13,9 @@
   <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content modal-content-centered">
           <div class="wacc-modal-body-voting">
+            {% if image.photo %}  
               <img src="{{ image.photo.url }}" alt="Image Missing, please contact the webmaster">
+            {% endif %}
               {% with current_pic=forloop.counter %}
               <div class="m-1">
                   <div>

@@ -1,0 +1,129 @@
+{% extends 'main/base.html' %}
+
+{% block content %}
+<div class="container">
+    <h1>{{ competition }}</h1>
+    <h2>Subject description: {{competition.subject.description }}</h2>
+
+    <p>Below are all the members' submissions for the competition.</p>
+    <p>For each, please select a ranking to say whether you think the image should be included in the club's submission.</p>
+    <p>You can add comments, please do so if you think a simple alteration to the image would improve its ranking</p>
+    <p>When you press "Save Changes" the rankings will be saved and the images re-ordered by rank.</p> 
+    <p>Please limit your final number of images ranked "Yes" to the number of submissions allowed for the competition.</p>
+    
+
+    <form method="post">
+        {% csrf_token %}
+        {{ formset.management_form }}
+        {% if formset.non_form_errors %}
+        <div class="alert alert-danger">
+            {{ formset.non_form_errors }}
+        </div>
+        {% endif %}
+
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Submission</th>
+                    <th>Ranking</th>
+                    <th>Comment</th>
+                    <th>Title</th>
+                    <th>Author</th>
+                    {% if comp_director %}
+                    <th>Remove</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for form in formset %}
+                    {% if form.errors %}
+                        {% for error in form.errors %}
+                        <tr class="table-danger"><td>{{ error }}</td></tr>
+                        {% endfor %}
+                    {% endif %}
+                    <tr>
+                        <td>
+                            {{ form.id }}
+                            {% if form.instance.image.photo %}
+                                <div style="position: relative; display: inline-block;">
+                                    <img class="picframe" loading="lazy" src="{{ form.instance.image.photo.url }}" alt="{{ form.instance.image.title }}">
+                                    <a
+                                        class="divLink"
+                                        href="#"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#imagePreviewModal"
+                                        data-img-src="{{ form.instance.image.photo.url }}"
+                                        data-img-title="{{ form.instance.image.title }}"
+                                        aria-label="View {{ form.instance.image.title }}"
+                                    ></a>
+                                </div>
+                            {% else %}
+                                <p>No image available</p>
+                            {% endif %}
+                        </td>
+                        <td>{{ form.ranking }}</td>
+                        <td>{{ form.comment }}</td>
+                        <td>{{ form.instance.image.title }}</td>
+                        <td>{{ form.instance.image.author }}</td>
+                        {% if comp_director %}
+                        <td>{{ form.DELETE }}</td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <button class="btn btn-primary">Save Changes</button>
+    </form>
+
+    <div class="modal fade" id="imagePreviewModal" tabindex="-1" aria-labelledby="imagePreviewModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content modal-content-centrered">
+                <div class="wacc-modal-body">
+                    <img id="imagePreviewModalImg" src="" alt="" class="img-fluid">
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock content %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const previewModal = document.getElementById("imagePreviewModal");
+    if (!previewModal) return;
+
+    previewModal.addEventListener("show.bs.modal", function (event) {
+        const trigger = event.relatedTarget;
+        if (!trigger) return;
+
+        const imgSrc = trigger.getAttribute("data-img-src") || "";
+        const imgTitle = trigger.getAttribute("data-img-title") || "";
+
+        const modalImg = previewModal.querySelector("#imagePreviewModalImg");
+        const modalTitle = previewModal.querySelector("#imagePreviewModalLabel");
+
+        if (modalImg) {
+            modalImg.src = imgSrc;
+            modalImg.alt = imgTitle;
+        }
+        if (modalTitle) {
+            modalTitle.textContent = imgTitle;
+        }
+    });
+
+    previewModal.addEventListener("hidden.bs.modal", function () {
+        const modalImg = previewModal.querySelector("#imagePreviewModalImg");
+        const modalTitle = previewModal.querySelector("#imagePreviewModalLabel");
+        if (modalImg) {
+            modalImg.src = "";
+            modalImg.alt = "";
+        }
+        if (modalTitle) {
+            modalTitle.textContent = "";
+        }
+    });
+});
+</script>
+{% endblock scripts %}

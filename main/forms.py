@@ -394,6 +394,43 @@ class PrintVoteForm(forms.Form):
 
         return cleaned_data
 
+class CompImageRankingForm(forms.ModelForm):
+    id = forms.IntegerField(widget=forms.HiddenInput)
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['ranking'].required = False
+        self.fields['comment'].required = False
+    
+    class Meta:
+        model = ImageCompetitionRanking
+        fields = ['id','ranking', 'comment']
+        widgets = {
+            'comment': forms.Textarea(
+                attrs={
+                    'class': 'form-control form-control-sm',
+                    'rows': 3,
+                    'style': 'min-height: auto; height: 100px; resize: vertical;',
+                }
+            )
+        }
+
+class BaseCompRankingFormSet(BaseModelFormSet):
+    def __init__(self, *args, **kwargs):
+        self.competition = kwargs.pop('competition')
+        super().__init__(*args, **kwargs)
+
+        for form in self.forms:
+            form.competition = self.competition
+
+CompRankingFormSet = modelformset_factory(
+    ImageCompetitionRanking,
+    form=CompImageRankingForm,
+    formset=BaseCompRankingFormSet,
+    extra=0,
+    can_delete=True
+)
+
 
 class UserForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):

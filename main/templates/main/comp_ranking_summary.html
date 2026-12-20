@@ -1,0 +1,67 @@
+{% extends "main/base.html" %}
+
+{% block content %}
+<div class="container">
+    <h2>Rankings — {{ competition }}</h2>
+
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Submission</th>
+                <th>Title</th>
+                <th>Author</th>
+                <th>Avg Rank</th>
+                <th>Votes</th>
+                <th>User Rankings &amp; Comments</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for img in image_summaries %}
+            <tr>
+                <td>
+                    {% if img.photo %}
+                        <img
+                            src="{{ img.photo.url }}"
+                            alt="{{ img.title }}"
+                            class="img-thumbnail"
+                            style="width: 146px; height: auto;"
+                        >
+                    {% else %}
+                        <span>No image</span>
+                    {% endif %}
+                </td>
+                <td>{{ img.title }}</td>
+                <td>{{ img.author }}</td>
+                <td>
+                    {% if img.avg_rank is not None %}
+                        {{ img.avg_rank|floatformat:1 }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>{{ img.vote_count }}</td>
+                <td>
+                    {% if img.comp_rankings %}
+                        <ul class="list-unstyled mb-0">
+                            {% for r in img.comp_rankings %}
+                                <li class="mb-1">
+                                    <strong>{{ r.user.get_full_name|default:r.user.person }}:</strong>
+                                    {% if r.ranking %}{{ r.ranking }}{% else %}unranked{% endif %}
+                                    {% if r.comment %} — <em>{{ r.comment }}</em>{% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <span class="text-muted">No rankings yet</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="6" class="text-muted">No images in this competition.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock content %}

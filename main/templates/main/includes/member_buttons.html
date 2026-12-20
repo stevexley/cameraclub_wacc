@@ -26,3 +26,8 @@
 {% elif print_voting %}
     <a class="btn btn-outline-success mx-2 text-nowrap" href="{% url 'print_voting' %}">Print Voting</a>
 {% endif %}
+{% if not competition.judge_awards and not competition.members_vote%}
+    {% if "Committee" in user.groups.all or user.person in competition.extra_admins %}
+        <a class="btn btn-outline-success mx-2 text-nowrap" href="{% url 'ranking' competition.id %}">Rank Images</a>
+    {% endif %}
+{% endif %}
