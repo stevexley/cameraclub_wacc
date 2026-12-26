@@ -29,7 +29,7 @@
 {% if not competition.judge_awards and not competition.members_vote %}
     {% for group in user.groups.all %}
         {% if group.name == "Committee" %}
-            <a class="btn btn-outline-primary m-1 text-nowrap" href="{% url 'comp_ranking' competition.id %}">Rank Images</a>
+            <a class="btn btn-primary m-1 text-nowrap" href="{% url 'comp_ranking' competition.id %}">Rank Images</a>
         {% endif %}
     {% endfor %} 
 {% endif %}
